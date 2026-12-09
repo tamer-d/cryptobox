@@ -1,6 +1,7 @@
 import argparse
 import sys
 
+from cryptobox.asymmetric import rsa_toy
 from cryptobox.classic import (
     caesar,
     substitution,
@@ -8,6 +9,7 @@ from cryptobox.classic import (
     vigenere,
     vigenere_breaker,
 )
+from cryptobox.hashing import sha256
 
 
 def read_text(value):
@@ -148,12 +150,199 @@ def build_parser():
         action="store_true",
         help="teste les longueurs 2 à 10 (longueur inconnue)",
     )
+
+    # ----- Brique 3 : RSA jouet -----
+    rsa = methods.add_parser("rsa", help="RSA jouet : clés, chiffrement, casse")
+    rsa_actions = rsa.add_subparsers(dest="action", required=True)
+
+    keygen = rsa_actions.add_parser(
+        "keygen", help="calcule n, phi et d à partir de p, q et e"
+    )
+    for letter in ("p", "q", "e"):
+        keygen.add_argument(f"-{letter}", type=int, required=True)
+
+    for action, flag in (("encrypt", "-e"), ("decrypt", "-d")):
+        sub = rsa_actions.add_parser(
+            action, help=f"{action} un mot (ou des nombres avec --numbers)"
+        )
+        sub.add_argument(
+            "text",
+            help="un mot, ou une suite de nombres ; '-' ou '@fichier' possibles",
+        )
+        sub.add_argument("-n", type=int, required=True, help="module n")
+        sub.add_argument(
+            flag,
+            type=int,
+            required=True,
+            dest="exponent",
+            help="exposant public e" if flag == "-e" else "exposant privé d",
+        )
+        sub.add_argument(
+            "--numbers",
+            action="store_true",
+            help="travailler sur des nombres au lieu de lettres",
+        )
+
+    crack = rsa_actions.add_parser(
+        "crack", help="casse une petite clé publique en factorisant n"
+    )
+    crack.add_argument("text", help="la suite de nombres chiffrés")
+    crack.add_argument("-n", type=int, required=True, help="module n")
+    crack.add_argument("-e", type=int, required=True, help="exposant public e")
+    crack.add_argument(
+        "--numbers",
+        action="store_true",
+        help="afficher des nombres au lieu d'un mot",
+    )
+
+    # ----- Brique 3 : SHA-256 -----
+    sha = methods.add_parser("sha256", help="empreintes SHA-256")
+    sha_actions = sha.add_subparsers(dest="action", required=True)
+    text_cmd = sha_actions.add_parser(
+        "text", help="empreinte d'un texte (vide si omis)"
+    )
+    text_cmd.add_argument(
+        "text", nargs="?", default="", help="le texte à hacher (UTF-8)"
+    )
+    file_cmd = sha_actions.add_parser("file", help="empreinte d'un fichier")
+    file_cmd.add_argument("path", help="chemin du fichier")
+    compare_cmd = sha_actions.add_parser("compare", help="compare deux fichiers")
+    compare_cmd.add_argument("file_a")
+    compare_cmd.add_argument("file_b")
+    crack_cmd = sha_actions.add_parser(
+        "crack", help="retrouve un mot de passe par force brute"
+    )
+    crack_cmd.add_argument(
+        "digest", help="l'empreinte SHA-256 (64 caractères hexadécimaux)"
+    )
+    crack_cmd.add_argument(
+        "--length",
+        type=int,
+        default=4,
+        help="nombre de lettres majuscules (4 par défaut)",
+    )
     return parser
+
+
+def format_rsa_keys(p, q, e, n, phi, d):
+    """Affiche le calcul des clés RSA, étape par étape."""
+    return "\n".join(
+        [
+            "=== CryptoBox | RSA jouet : génération des clés ===",
+            f"p = {p}, q = {q}, e = {e}",
+            f"n   = p x q = {n}",
+            f"phi = (p - 1)(q - 1) = {phi}",
+            f"d   : plus petit d tel que (e x d) mod phi = 1 -> d = {d}",
+            "",
+            f"Clé publique : (n = {n}, e = {e})",
+            f"Clé privée   : (n = {n}, d = {d})",
+        ]
+    )
+
+
+def format_rsa_crack(n, e, p, q, phi, d, result):
+    """Affiche la casse d'une petite clé RSA, étape par étape."""
+    return "\n".join(
+        [
+            "=== CryptoBox | RSA jouet : casse d'une petite clé ===",
+            f"Clé publique : (n = {n}, e = {e})",
+            "",
+            f"Plus petit diviseur de n : p = {p}",
+            f"q = n / p = {q}",
+            f"phi = (p - 1)(q - 1) = {phi}",
+            f"d = {d}",
+            "",
+            f"Message déchiffré : {result}",
+        ]
+    )
+
+
+def format_compare(path_a, path_b, same, hash_a, hash_b):
+    """Compare deux fichiers à partir de leurs empreintes."""
+    verdict = "FICHIERS IDENTIQUES" if same else "FICHIERS DIFFERENTS (modifiés)"
+    return "\n".join(
+        [
+            "=== CryptoBox | SHA-256 : comparaison de fichiers ===",
+            f"{path_a} : {hash_a}",
+            f"{path_b} : {hash_b}",
+            "",
+            f"Résultat : {verdict}",
+        ]
+    )
+
+
+def format_password_search(digest, length, found):
+    """Affiche le résultat de la recherche d'un mot de passe par force brute."""
+    lines = [
+        "=== CryptoBox | SHA-256 : recherche d'un mot de passe ===",
+        f"Empreinte           : {digest}",
+        f"Espace de recherche : {26**length} mots de {length} lettres majuscules",
+        "",
+    ]
+    if found is None:
+        lines.append(
+            f"Aucun mot de {length} lettres majuscules ne correspond à cette empreinte."
+        )
+    else:
+        lines.append(f"Mot de passe trouvé : {found}")
+    return "\n".join(lines)
+
+
+def run_rsa(args):
+    """Exécute une commande `rsa` et retourne le texte à afficher."""
+    if args.action == "keygen":
+        n, phi, d = rsa_toy.make_keys(args.p, args.q, args.e)
+        return format_rsa_keys(args.p, args.q, args.e, n, phi, d)
+
+    numbers_or_word = read_text(args.text)
+    if args.action == "encrypt":
+        if args.numbers:
+            values = rsa_toy.parse_numbers(numbers_or_word)
+            result = [rsa_toy.encrypt_number(m, args.exponent, args.n) for m in values]
+        else:
+            result = rsa_toy.encrypt_word(numbers_or_word, args.exponent, args.n)
+        return " ".join(str(x) for x in result)
+
+    numbers = rsa_toy.parse_numbers(numbers_or_word)
+    if args.action == "decrypt":
+        d = args.exponent
+        if args.numbers:
+            return " ".join(str(rsa_toy.decrypt_number(c, d, args.n)) for c in numbers)
+        return rsa_toy.decrypt_numbers(numbers, d, args.n)
+
+    # crack : on retrouve d à partir de la clé publique (n, e)
+    p, q, phi, d = rsa_toy.crack_private_key(args.n, args.e)
+    if args.numbers:
+        result = " ".join(str(rsa_toy.decrypt_number(c, d, args.n)) for c in numbers)
+    else:
+        result = rsa_toy.decrypt_numbers(numbers, d, args.n)
+    return format_rsa_crack(args.n, args.e, p, q, phi, d, result)
+
+
+def run_sha256(args):
+    """Exécute une commande `sha256` et retourne le texte à afficher."""
+    if args.action == "text":
+        return sha256.hash_text(args.text)
+    if args.action == "file":
+        return f"{sha256.hash_file(args.path)}  {args.path}"
+    if args.action == "compare":
+        same, hash_a, hash_b = sha256.compare_files(args.file_a, args.file_b)
+        return format_compare(args.file_a, args.file_b, same, hash_a, hash_b)
+    found = sha256.crack_password(args.digest, args.length)
+    return format_password_search(
+        sha256.normalize_hash(args.digest), args.length, found
+    )
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        if args.method == "rsa":
+            print(run_rsa(args))
+            return 0
+        if args.method == "sha256":
+            print(run_sha256(args))
+            return 0
         text = read_text(args.text)
         if args.method == "caesar" and args.action == "brute":
             results = caesar.brute_force(text)
