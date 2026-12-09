@@ -4,10 +4,11 @@ Boîte à outils de cryptographie en ligne de commande, développée dans le cad
 
 Le projet est découpé en **briques**. Chaque brique ajoute une famille d'algorithmes, écrits **sans aucune bibliothèque de cryptographie**, uniquement avec la bibliothèque standard de Python.
 
-| Brique | Contenu | État |
-|---|---|---|
-| 1 | Chiffrements classiques : César, Substitution, Transposition par colonnes | Terminée |
-| 2 | Chiffrement de Vigenère et casseur par analyse de fréquences | Terminée |
+| Brique | Contenu                                                                   |     |
+| ------ | ------------------------------------------------------------------------- | --- |
+| 1      | Chiffrements classiques : César, Substitution, Transposition par colonnes |
+| 2      | Chiffrement de Vigenère et casseur par analyse de fréquences              |
+| 3      | Chiffrement asymétrique : RSA jouet et empreintes SHA-256                 |
 
 ## Sommaire
 
@@ -15,6 +16,7 @@ Le projet est découpé en **briques**. Chaque brique ajoute une famille d'algor
 - [Utilisation générale](#utilisation-générale)
 - [Brique 1 : chiffrements classiques](#brique-1--chiffrements-classiques)
 - [Brique 2 : Vigenère et son casseur](#brique-2--vigenère-et-son-casseur)
+- [Brique 3 : RSA jouet et empreintes SHA-256](#brique-3--rsa-jouet-et-empreintes-sha-256)
 - [Tests](#tests)
 - [Structure du projet](#structure-du-projet)
 
@@ -32,19 +34,17 @@ python -m venv venv
 
 Activation de l'environnement virtuel :
 
-| Système | Commande |
-|---|---|
+| Système              | Commande                    |
+| -------------------- | --------------------------- |
 | Windows (PowerShell) | `venv\Scripts\Activate.ps1` |
-| Windows (cmd) | `venv\Scripts\activate.bat` |
-| Linux / macOS | `source venv/bin/activate` |
+| Windows (cmd)        | `venv\Scripts\activate.bat` |
+| Linux / macOS        | `source venv/bin/activate`  |
 
-Puis :
+L'outil n'a **aucune dépendance** : il n'utilise que la bibliothèque standard de Python. Seuls les tests demandent `pytest` :
 
 ```bash
-pip install -r requirements.txt
+pip install pytest
 ```
-
-La seule dépendance est `pytest`, utilisé pour les tests. L'outil lui-même n'a aucune dépendance.
 
 ---
 
@@ -58,11 +58,11 @@ python cli.py <méthode> <action> <texte> [options]
 
 ### D'où vient le texte ?
 
-| Ce que l'on écrit | Ce que fait l'outil |
-|---|---|
-| `"BONJOUR"` | utilise ce texte directement |
-| `"@chiffre.txt"` | lit le contenu du fichier (encodage **UTF-8**) |
-| `-` | lit l'entrée standard |
+| Ce que l'on écrit | Ce que fait l'outil                            |
+| ----------------- | ---------------------------------------------- |
+| `"BONJOUR"`       | utilise ce texte directement                   |
+| `"@chiffre.txt"`  | lit le contenu du fichier (encodage **UTF-8**) |
+| `-`               | lit l'entrée standard                          |
 
 ```bash
 python cli.py vigenere decrypt "@chiffre.txt" -k CLE
@@ -70,6 +70,8 @@ echo "LA CLE, 14H" | python cli.py vigenere encrypt - -k TP
 ```
 
 Le `@chemin` se met entre guillemets (nécessaire sous PowerShell).
+
+Ces trois formes valent pour toutes les commandes qui prennent un texte, y compris `rsa`. Seule exception : `sha256 text` hache le texte tel quel ; pour un fichier, utiliser `sha256 file`.
 
 ### Aide intégrée
 
@@ -81,37 +83,45 @@ python cli.py vigenere break --help
 
 ### Codes de sortie
 
-| Code | Signification |
-|---|---|
-| `0` | succès |
-| `1` | erreur détectée par l'outil (clé invalide, fichier illisible, texte trop court...), avec un message `Erreur : ...` |
-| `2` | erreur d'utilisation (option manquante, valeur incorrecte) |
+| Code | Signification                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------ |
+| `0`  | succès                                                                                                             |
+| `1`  | erreur détectée par l'outil (clé invalide, fichier illisible, texte trop court...), avec un message `Erreur : ...` |
+| `2`  | erreur d'utilisation (option manquante, valeur incorrecte)                                                         |
 
 ### Aide-mémoire des commandes
 
-| Commande | Rôle |
-|---|---|
-| `caesar encrypt TEXTE -k N` | chiffre avec un décalage `N` |
-| `caesar decrypt TEXTE -k N` | déchiffre avec le décalage `N` |
-| `caesar brute TEXTE [--contains MOT]` | teste les 25 clés |
-| `substitution encrypt TEXTE -k CLE26` | chiffre avec une clé de 26 lettres |
-| `substitution decrypt TEXTE -k CLE26` | déchiffre |
-| `transposition encrypt TEXTE -k MOT` | chiffre par colonnes avec un mot-clé |
-| `transposition decrypt TEXTE -k MOT` | déchiffre |
-| `vigenere encrypt TEXTE -k CLE` | chiffre avec Vigenère |
-| `vigenere decrypt TEXTE -k CLE` | déchiffre |
-| `vigenere break TEXTE -L N` | retrouve une clé de longueur `N` |
-| `vigenere break TEXTE --explore` | longueur inconnue : teste `L` de 2 à 10 |
+| Commande                                  | Rôle                                              |
+| ----------------------------------------- | ------------------------------------------------- |
+| `caesar encrypt TEXTE -k N`               | chiffre avec un décalage `N`                      |
+| `caesar decrypt TEXTE -k N`               | déchiffre avec le décalage `N`                    |
+| `caesar brute TEXTE [--contains MOT]`     | teste les 25 clés                                 |
+| `substitution encrypt TEXTE -k CLE26`     | chiffre avec une clé de 26 lettres                |
+| `substitution decrypt TEXTE -k CLE26`     | déchiffre                                         |
+| `transposition encrypt TEXTE -k MOT`      | chiffre par colonnes avec un mot-clé              |
+| `transposition decrypt TEXTE -k MOT`      | déchiffre                                         |
+| `vigenere encrypt TEXTE -k CLE`           | chiffre avec Vigenère                             |
+| `vigenere decrypt TEXTE -k CLE`           | déchiffre                                         |
+| `vigenere break TEXTE -L N`               | retrouve une clé de longueur `N`                  |
+| `vigenere break TEXTE --explore`          | longueur inconnue : teste `L` de 2 à 10           |
+| `rsa keygen -p P -q Q -e E`               | calcule `n`, `phi` et `d`                         |
+| `rsa encrypt MOT -n N -e E [--numbers]`   | chiffre un mot (lettre par lettre) ou des nombres |
+| `rsa decrypt SUITE -n N -d D [--numbers]` | déchiffre une suite de nombres                    |
+| `rsa crack SUITE -n N -e E [--numbers]`   | casse une petite clé publique en factorisant `n`  |
+| `sha256 text [TEXTE]`                     | empreinte d'un texte (texte vide si omis)         |
+| `sha256 file CHEMIN`                      | empreinte d'un fichier                            |
+| `sha256 compare A B`                      | dit si deux fichiers sont identiques ou modifiés  |
+| `sha256 crack EMPREINTE [--length N]`     | retrouve un mot de passe par force brute          |
 
 ---
 
 ## Brique 1 : chiffrements classiques
 
-| Chiffrement | Fonctions | Clé |
-|---|---|---|
-| **César** | chiffrer, déchiffrer, **force brute** (25 clés) | un entier (décalage) |
-| **Substitution simple** | chiffrer, déchiffrer | 26 lettres distinctes |
-| **Transposition par colonnes** | chiffrer, déchiffrer | un mot-clé (lettres A-Z) |
+| Chiffrement                    | Fonctions                                       | Clé                      |
+| ------------------------------ | ----------------------------------------------- | ------------------------ |
+| **César**                      | chiffrer, déchiffrer, **force brute** (25 clés) | un entier (décalage)     |
+| **Substitution simple**        | chiffrer, déchiffrer                            | 26 lettres distinctes    |
+| **Transposition par colonnes** | chiffrer, déchiffrer                            | un mot-clé (lettres A-Z) |
 
 ### Conventions
 
@@ -220,9 +230,9 @@ Colonnes lues dans l'ordre E, O, P, R, T : `ESI` + `EVM` + `RZA` + `NOI` + `DUD`
 
 Vigenère est un **César dont le décalage change à chaque lettre** : la clé `CLE` donne les décalages 2, 11, 4, qui se répètent le long du texte.
 
-| Module | Rôle |
-|---|---|
-| `cryptobox/classic/vigenere.py` | chiffrer et déchiffrer |
+| Module                                  | Rôle                                       |
+| --------------------------------------- | ------------------------------------------ |
+| `cryptobox/classic/vigenere.py`         | chiffrer et déchiffrer                     |
 | `cryptobox/classic/vigenere_breaker.py` | retrouver la clé par analyse de fréquences |
 
 ### Partie A : chiffrer et déchiffrer
@@ -312,12 +322,197 @@ La bonne longueur est la plus petite qui donne un texte lisible.
 
 ---
 
+## Brique 3 : RSA jouet et empreintes SHA-256
+
+| Module                            | Rôle                                |
+| --------------------------------- | ----------------------------------- |
+| `cryptobox/asymmetric/rsa_toy.py` | RSA jouet, codé à la main           |
+| `cryptobox/hashing/sha256.py`     | empreintes SHA-256 (avec `hashlib`) |
+
+### Partie A : RSA jouet
+
+#### Principe
+
+RSA utilise deux clés : la **clé publique** `(n, e)` chiffre, la **clé privée** `(n, d)` déchiffre. Connaître la clé publique ne permet pas de retrouver la clé privée sans factoriser `n`.
+
+1. Choisir deux nombres premiers `p` et `q`.
+2. Calculer `n = p × q` et `φ = (p − 1)(q − 1)`.
+3. Choisir `e` premier avec `φ`.
+4. Trouver `d` tel que `(e × d) mod φ = 1`.
+5. Chiffrer : `c = mᵉ mod n`. Déchiffrer : `m = cᵈ mod n`.
+
+Le module est codé **à la main**, sans bibliothèque RSA ni `pow(m, e, n)` :
+
+- `e` est vérifié avec la règle : aucun nombre de 2 à `e` ne divise à la fois `e` et `φ` ;
+- `d` est trouvé en essayant `d = 1, 2, 3...` jusqu'à `(e × d) mod φ = 1` ;
+- `power_mod(m, e, n)` calcule la puissance modulaire : `r = 1`, puis `e` fois `r = (r × m) mod n`.
+
+#### Conventions
+
+- Les mots utilisent `A = 0, B = 1, ..., Z = 25`. **Chaque lettre est chiffrée seule** : un mot de 8 lettres donne 8 nombres. Les mots sont mis en majuscules et les accents sont retirés, comme pour Vigenère.
+- Il faut `n > 25` pour chiffrer des lettres.
+- Avec `--numbers`, les nombres doivent vérifier `0 ≤ m < n` : au-delà, le nombre serait réduit modulo `n` et le déchiffrement ne redonnerait pas le même nombre.
+- `p` et `q` doivent être premiers et différents ; `e` doit vérifier `1 < e < φ` et être premier avec `φ`. Sinon, erreur claire.
+- Les suites de nombres se séparent par des espaces ou des virgules.
+
+#### Générer les clés
+
+```bash
+python cli.py rsa keygen -p 5 -q 11 -e 3
+```
+
+```
+=== CryptoBox | RSA jouet : génération des clés ===
+p = 5, q = 11, e = 3
+n   = p x q = 55
+phi = (p - 1)(q - 1) = 40
+d   : plus petit d tel que (e x d) mod phi = 1 -> d = 27
+
+Clé publique : (n = 55, e = 3)
+Clé privée   : (n = 55, d = 27)
+```
+
+Un second exemple :
+
+```bash
+python cli.py rsa keygen -p 61 -q 53 -e 17
+# n = 3233, phi = 3120, d = 2753
+```
+
+#### Chiffrer et déchiffrer
+
+L'exposant public se donne avec `-e` pour chiffrer, l'exposant privé avec `-d` pour déchiffrer.
+
+```bash
+python cli.py rsa encrypt BSD -n 55 -e 3
+# 1 2 27
+
+python cli.py rsa decrypt "1 2 27" -n 55 -d 27
+# BSD
+```
+
+Avec `--numbers`, la commande travaille sur des nombres au lieu de lettres :
+
+```bash
+python cli.py rsa encrypt 9 -n 55 -e 3 --numbers
+# 14
+
+python cli.py rsa decrypt 14 -n 55 -d 27 --numbers
+# 9
+
+python cli.py rsa encrypt 65 -n 3233 -e 17 --numbers
+# 2790
+```
+
+#### Casser une petite clé
+
+À partir de la clé **publique** `(n, e)` seulement, `rsa crack` cherche le plus petit diviseur de `n` (2, 3, 4...), ce qui donne `p` et `q`, puis calcule `φ` et `d`, et déchiffre.
+
+```bash
+python cli.py rsa encrypt BSD -n 2491 -e 11
+# 1 949 286
+
+python cli.py rsa crack "1 949 286" -n 2491 -e 11
+```
+
+```
+=== CryptoBox | RSA jouet : casse d'une petite clé ===
+Clé publique : (n = 2491, e = 11)
+
+Plus petit diviseur de n : p = 47
+q = n / p = 53
+phi = (p - 1)(q - 1) = 2392
+d = 435
+
+Message déchiffré : BSD
+```
+
+Cette attaque ne fonctionne que parce que `n` est petit : factoriser un `n` de 617 chiffres (2048 bits) est hors de portée.
+
+### Partie B : empreintes SHA-256
+
+#### Principe
+
+SHA-256 associe à n'importe quelle donnée une **empreinte de 256 bits**, soit 64 caractères hexadécimaux.
+
+- la même entrée donne toujours la même empreinte ;
+- la taille de l'empreinte est fixe, quelle que soit l'entrée ;
+- on ne peut pas retrouver l'entrée à partir de l'empreinte (sens unique) ;
+- un seul caractère modifié change complètement l'empreinte (effet avalanche).
+
+Hacher n'est pas chiffrer : il n'y a pas de clé et on ne peut pas revenir en arrière.
+
+#### Empreinte d'un texte
+
+Le texte est haché en **UTF-8**, tel qu'il est écrit. Sans argument, la commande hache le texte vide.
+
+```bash
+python cli.py sha256 text abc
+# ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+
+python cli.py sha256 text
+# e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+python cli.py sha256 text BSD
+# 49d9777da612e1f4e9269fa9f93ea324a66f9dcc7722ad812de124ef3f266d93
+```
+
+#### Empreinte d'un fichier
+
+Le fichier est lu **par blocs de 1 Mio** : même un très gros fichier ne charge pas toute la mémoire.
+
+```bash
+python cli.py sha256 file chemin/du/fichier.txt
+```
+
+#### Comparer deux fichiers
+
+Deux fichiers sont identiques si et seulement si leurs empreintes sont identiques.
+
+```bash
+python cli.py sha256 compare a.txt c.txt
+```
+
+```
+=== CryptoBox | SHA-256 : comparaison de fichiers ===
+a.txt : ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+c.txt : a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9
+
+Résultat : FICHIERS DIFFERENTS (modifiés)
+```
+
+Dans cet exemple, `a.txt` contient `abc` et `c.txt` contient `abd` : une seule lettre change, et les deux empreintes n'ont plus rien en commun.
+
+#### Retrouver un mot de passe par force brute
+
+À partir d'une empreinte, `sha256 crack` essaie tous les mots de 4 lettres majuscules (`AAAA`, `AAAB`... `ZZZZ`) et garde celui qui a la même empreinte. L'option `--length` change le nombre de lettres.
+
+```bash
+python cli.py sha256 text MOTS
+# 5044cfac1a2b45eff004427f84339b3c1784f9b3f9366201681ea858cc3dbf37
+
+python cli.py sha256 crack 5044cfac1a2b45eff004427f84339b3c1784f9b3f9366201681ea858cc3dbf37
+```
+
+```
+=== CryptoBox | SHA-256 : recherche d'un mot de passe ===
+Empreinte           : 5044cfac1a2b45eff004427f84339b3c1784f9b3f9366201681ea858cc3dbf37
+Espace de recherche : 456976 mots de 4 lettres majuscules
+
+Mot de passe trouvé : MOTS
+```
+
+Un mot de passe court se retrouve toujours par force brute : avec 26 lettres et 4 positions, il n'y a que 456 976 possibilités.
+
+---
+
 ## Tests
 
-Les exemples des énoncés, ainsi que des cas limites, sont vérifiés par `pytest` :
+Les tests utilisent `pytest` (`pip install pytest`). Ils vérifient les exemples des énoncés, ainsi que des cas limites :
 
 - **Brique 1** : clés négatives ou supérieures à 26, mots-clés à lettres répétées, dernière ligne de grille incomplète, aller-retour sur des messages de 0 à 59 lettres, clés invalides.
 - **Brique 2** : exemples de l'énoncé, accents, clé qui n'avance que sur les lettres, clé plus longue que le texte, clés invalides, casseur sur des clés de 2 à 9 lettres, exploration des longueurs, texte trop court.
+- **Brique 3** : clés RSA de l'énoncé, chiffrement de `9`, `65` et `BSD`, `power_mod` comparée à `pow`, clés et nombres invalides, factorisation et casse d'une clé ; SHA-256 des exemples, fichier vide, fichier de plus de deux blocs, comparaison de fichiers, force brute.
 - **CLI** : toutes les commandes, la lecture de fichier avec `@`, et les messages d'erreur.
 
 ```bash
@@ -332,13 +527,19 @@ python -m pytest -v
 cryptobox/
 ├── cryptobox/
 │   ├── __init__.py
-│   └── classic/
+│   ├── asymmetric/
+│   │   ├── __init__.py
+│   │   └── rsa_toy.py
+│   ├── classic/
+│   │   ├── __init__.py
+│   │   ├── caesar.py
+│   │   ├── substitution.py
+│   │   ├── transposition.py
+│   │   ├── vigenere.py
+│   │   └── vigenere_breaker.py
+│   └── hashing/
 │       ├── __init__.py
-│       ├── caesar.py
-│       ├── substitution.py
-│       ├── transposition.py
-│       ├── vigenere.py
-│       └── vigenere_breaker.py
+│       └── sha256.py
 ├── tests/
 │   ├── __init__.py
 │   ├── test_caesar.py
@@ -346,9 +547,11 @@ cryptobox/
 │   ├── test_transposition.py
 │   ├── test_vigenere.py
 │   ├── test_vigenere_breaker.py
-│   └── test_cli.py
+│   ├── test_rsa_toy.py
+│   ├── test_sha256.py
+│   ├── test_cli.py
+│   └── test_cli_brique3.py
 ├── cli.py                # interface en ligne de commande
-├── requirements.txt
 └── README.md
 ```
 
