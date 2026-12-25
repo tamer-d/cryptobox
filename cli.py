@@ -221,6 +221,32 @@ def build_parser():
         default=4,
         help="nombre de lettres majuscules (4 par défaut)",
     )
+
+    # ----- Brique 4 : enquête sur les empreintes -----
+    forensics = methods.add_parser(
+        "forensics", help="enquête : compare une trace à des empreintes"
+    )
+    forensics_actions = forensics.add_subparsers(dest="action", required=True)
+    for action, help_text in (
+        ("match", "compare la trace aux empreintes suspectes"),
+        ("solve", "compare, puis déchiffre le message avec la clé du coupable"),
+    ):
+        sub = forensics_actions.add_parser(action, help=help_text)
+        sub.add_argument("trace", help="image de la trace")
+        sub.add_argument(
+            "folder", help="dossier des empreintes (CLE.png ou equipe_CLE.png)"
+        )
+        if action == "solve":
+            sub.add_argument(
+                "message",
+                help="le message chiffré, '-' (entrée standard) ou '@fichier'",
+            )
+        sub.add_argument(
+            "--threshold",
+            type=float,
+            default=0.60,
+            help="seuil de décision (0.60 par défaut)",
+        )
     return parser
 
 
@@ -334,9 +360,99 @@ def run_sha256(args):
     )
 
 
+def format_suspects(trace_path, folder, ranking, threshold, culprit):
+    """Tableau des scores (du plus élevé au plus bas) suivi du verdict."""
+    show_team = any(team != "-" for team, _, _ in ranking)
+    key_width = max(len("clé"), *(len(key) for _, key, _ in ranking))
+    team_width = max(len("équipe"), *(len(team) for team, _, _ in ranking))
+    header = f"{'#':>3} | {'score':>6} | "
+    if show_team:
+        header += f"{'équipe':<{team_width}} | "
+    header += "clé"
+    separator = "-" * (len(header) + key_width)
+    lines = [
+        "=== CryptoBox | Enquête : comparaison de la trace ===",
+        f"Trace    : {trace_path}",
+        f"Suspects : {len(ranking)} empreintes dans {folder}",
+        f"Seuil    : {threshold:.2f}",
+        "",
+        header,
+        separator,
+    ]
+    for rank, (team, key, value) in enumerate(ranking, start=1):
+        row = f"{rank:>3} | {value:>6.3f} | "
+        if show_team:
+            row += f"{team:<{team_width}} | "
+        row += f"{key:<{key_width}}"
+        if value > threshold:
+            row += "  <-- au-dessus du seuil"
+        lines.append(row)
+    lines.append(separator)
+    if culprit is None:
+        lines.append(
+            f"Verdict : aucun score ne dépasse {threshold:.2f} : "
+            "personne n'a ce doigt (réponse INCONNU)."
+        )
+    else:
+        gap = ""
+        if len(ranking) > 1:
+            gap = f", écart avec le suivant : {ranking[0][2] - ranking[1][2]:.3f}"
+        lines.append(
+            f"Verdict : coupable = clé {culprit[1]} (score {culprit[2]:.3f}{gap})."
+        )
+        above = sum(1 for _, _, value in ranking if value > threshold)
+        if above > 1:
+            lines.append(
+                f"{above} scores dépassent le seuil : on garde le meilleur "
+                "(faux jumeaux possibles). Si le message déchiffré reste "
+                "illisible, essaie la clé suivante."
+            )
+    return "\n".join(lines)
+
+
+def run_forensics(args):
+    """Exécute une commande `forensics` et retourne le texte à afficher."""
+    try:
+        # OpenCV n'est chargé que pour cette commande : les autres n'en dépendent pas
+        from cryptobox.forensics import fingerprint
+    except ImportError:
+        raise ValueError("OpenCV n'est pas installé : pip install opencv-python")
+
+    trace = fingerprint.load_gray(args.trace)
+    ranking = fingerprint.rank_suspects(trace, args.folder)
+    culprit = fingerprint.find_culprit(ranking, args.threshold)
+    report = format_suspects(args.trace, args.folder, ranking, args.threshold, culprit)
+    if args.action == "match":
+        return report
+
+    # solve : on déchiffre le message avec la clé du coupable
+    lines = [report, ""]
+    if culprit is None:
+        lines.append("Rien à déchiffrer.")
+        lines.append("Réponse à saisir : INCONNU")
+        return "\n".join(lines)
+    key = culprit[1]
+    phrase = vigenere.decrypt(read_text(args.message), key)
+    lines += [f"Clé de Vigenère : {key}", "", "Message déchiffré :", phrase, ""]
+    try:
+        code = fingerprint.extract_code(phrase)
+    except ValueError:
+        lines.append(
+            "La phrase ne contient pas « LE CODE EST » : vérifie la clé "
+            "(une lettre mal lue ?) et le message recopié."
+        )
+    else:
+        lines.append(f"Code : {code}")
+        lines.append(f"Réponse à saisir : {code}   (ou BSD{{{code}}})")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        if args.method == "forensics":
+            print(run_forensics(args))
+            return 0
         if args.method == "rsa":
             print(run_rsa(args))
             return 0
