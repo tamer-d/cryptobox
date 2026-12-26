@@ -2,13 +2,14 @@
 
 Boîte à outils de cryptographie en ligne de commande, développée dans le cadre du module **Sécurité** (M2 Bioinformatique).
 
-Le projet est découpé en **briques**. Chaque brique ajoute une famille d'algorithmes, écrits **sans aucune bibliothèque de cryptographie**, uniquement avec la bibliothèque standard de Python.
+Le projet est découpé en **briques**. Chaque brique ajoute une famille d'algorithmes, écrits **sans aucune bibliothèque de cryptographie**. Les briques 1 à 3 n'utilisent que la bibliothèque standard de Python ; la brique 4 ajoute OpenCV pour comparer des images.
 
-| Brique | Contenu                                                                   |     |
-| ------ | ------------------------------------------------------------------------- | --- |
-| 1      | Chiffrements classiques : César, Substitution, Transposition par colonnes |
-| 2      | Chiffrement de Vigenère et casseur par analyse de fréquences              |
-| 3      | Chiffrement asymétrique : RSA jouet et empreintes SHA-256                 |
+| Brique | Contenu                                                                              |
+| ------ | ------------------------------------------------------------------------------------ |
+| 1      | Chiffrements classiques : César, Substitution, Transposition par colonnes            |
+| 2      | Chiffrement de Vigenère et casseur par analyse de fréquences                         |
+| 3      | Chiffrement asymétrique : RSA jouet et empreintes SHA-256                            |
+| 4      | Enquête sur des empreintes : comparaison d'images (OpenCV) et déchiffrement Vigenère |
 
 ## Sommaire
 
@@ -17,6 +18,7 @@ Le projet est découpé en **briques**. Chaque brique ajoute une famille d'algor
 - [Brique 1 : chiffrements classiques](#brique-1--chiffrements-classiques)
 - [Brique 2 : Vigenère et son casseur](#brique-2--vigenère-et-son-casseur)
 - [Brique 3 : RSA jouet et empreintes SHA-256](#brique-3--rsa-jouet-et-empreintes-sha-256)
+- [Brique 4 : enquête sur des empreintes](#brique-4--enquête-sur-des-empreintes)
 - [Tests](#tests)
 - [Structure du projet](#structure-du-projet)
 
@@ -40,11 +42,14 @@ Activation de l'environnement virtuel :
 | Windows (cmd)        | `venv\Scripts\activate.bat` |
 | Linux / macOS        | `source venv/bin/activate`  |
 
-L'outil n'a **aucune dépendance** : il n'utilise que la bibliothèque standard de Python. Seuls les tests demandent `pytest` :
+Les briques 1 à 3 n'ont **aucune dépendance** : elles n'utilisent que la bibliothèque standard de Python. Deux paquets sont facultatifs :
 
-```bash
-pip install pytest
-```
+| Paquet          | Utilité                             | Installation                |
+| --------------- | ----------------------------------- | --------------------------- |
+| `pytest`        | lancer les tests                    | `pip install pytest`        |
+| `opencv-python` | brique 4 (comparaison d'empreintes) | `pip install opencv-python` |
+
+Sans OpenCV, toutes les commandes des briques 1 à 3 fonctionnent normalement : la bibliothèque n'est chargée que par les commandes `forensics`.
 
 ---
 
@@ -71,7 +76,7 @@ echo "LA CLE, 14H" | python cli.py vigenere encrypt - -k TP
 
 Le `@chemin` se met entre guillemets (nécessaire sous PowerShell).
 
-Ces trois formes valent pour toutes les commandes qui prennent un texte, y compris `rsa`. Seule exception : `sha256 text` hache le texte tel quel ; pour un fichier, utiliser `sha256 file`.
+Ces trois formes valent pour toutes les commandes qui prennent un texte, y compris `rsa` et le message de `forensics solve`. Seule exception : `sha256 text` hache le texte tel quel ; pour un fichier, utiliser `sha256 file`.
 
 ### Aide intégrée
 
@@ -91,27 +96,29 @@ python cli.py vigenere break --help
 
 ### Aide-mémoire des commandes
 
-| Commande                                  | Rôle                                              |
-| ----------------------------------------- | ------------------------------------------------- |
-| `caesar encrypt TEXTE -k N`               | chiffre avec un décalage `N`                      |
-| `caesar decrypt TEXTE -k N`               | déchiffre avec le décalage `N`                    |
-| `caesar brute TEXTE [--contains MOT]`     | teste les 25 clés                                 |
-| `substitution encrypt TEXTE -k CLE26`     | chiffre avec une clé de 26 lettres                |
-| `substitution decrypt TEXTE -k CLE26`     | déchiffre                                         |
-| `transposition encrypt TEXTE -k MOT`      | chiffre par colonnes avec un mot-clé              |
-| `transposition decrypt TEXTE -k MOT`      | déchiffre                                         |
-| `vigenere encrypt TEXTE -k CLE`           | chiffre avec Vigenère                             |
-| `vigenere decrypt TEXTE -k CLE`           | déchiffre                                         |
-| `vigenere break TEXTE -L N`               | retrouve une clé de longueur `N`                  |
-| `vigenere break TEXTE --explore`          | longueur inconnue : teste `L` de 2 à 10           |
-| `rsa keygen -p P -q Q -e E`               | calcule `n`, `phi` et `d`                         |
-| `rsa encrypt MOT -n N -e E [--numbers]`   | chiffre un mot (lettre par lettre) ou des nombres |
-| `rsa decrypt SUITE -n N -d D [--numbers]` | déchiffre une suite de nombres                    |
-| `rsa crack SUITE -n N -e E [--numbers]`   | casse une petite clé publique en factorisant `n`  |
-| `sha256 text [TEXTE]`                     | empreinte d'un texte (texte vide si omis)         |
-| `sha256 file CHEMIN`                      | empreinte d'un fichier                            |
-| `sha256 compare A B`                      | dit si deux fichiers sont identiques ou modifiés  |
-| `sha256 crack EMPREINTE [--length N]`     | retrouve un mot de passe par force brute          |
+| Commande                                                | Rôle                                                       |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| `caesar encrypt TEXTE -k N`                             | chiffre avec un décalage `N`                               |
+| `caesar decrypt TEXTE -k N`                             | déchiffre avec le décalage `N`                             |
+| `caesar brute TEXTE [--contains MOT]`                   | teste les 25 clés                                          |
+| `substitution encrypt TEXTE -k CLE26`                   | chiffre avec une clé de 26 lettres                         |
+| `substitution decrypt TEXTE -k CLE26`                   | déchiffre                                                  |
+| `transposition encrypt TEXTE -k MOT`                    | chiffre par colonnes avec un mot-clé                       |
+| `transposition decrypt TEXTE -k MOT`                    | déchiffre                                                  |
+| `vigenere encrypt TEXTE -k CLE`                         | chiffre avec Vigenère                                      |
+| `vigenere decrypt TEXTE -k CLE`                         | déchiffre                                                  |
+| `vigenere break TEXTE -L N`                             | retrouve une clé de longueur `N`                           |
+| `vigenere break TEXTE --explore`                        | longueur inconnue : teste `L` de 2 à 10                    |
+| `rsa keygen -p P -q Q -e E`                             | calcule `n`, `phi` et `d`                                  |
+| `rsa encrypt MOT -n N -e E [--numbers]`                 | chiffre un mot (lettre par lettre) ou des nombres          |
+| `rsa decrypt SUITE -n N -d D [--numbers]`               | déchiffre une suite de nombres                             |
+| `rsa crack SUITE -n N -e E [--numbers]`                 | casse une petite clé publique en factorisant `n`           |
+| `sha256 text [TEXTE]`                                   | empreinte d'un texte (texte vide si omis)                  |
+| `sha256 file CHEMIN`                                    | empreinte d'un fichier                                     |
+| `sha256 compare A B`                                    | dit si deux fichiers sont identiques ou modifiés           |
+| `sha256 crack EMPREINTE [--length N]`                   | retrouve un mot de passe par force brute                   |
+| `forensics match TRACE DOSSIER [--threshold S]`         | compare une trace à toutes les empreintes d'un dossier     |
+| `forensics solve TRACE DOSSIER MESSAGE [--threshold S]` | compare, puis déchiffre le message avec la clé du coupable |
 
 ---
 
@@ -506,6 +513,91 @@ Un mot de passe court se retrouve toujours par force brute : avec 26 lettres et 
 
 ---
 
+## Brique 4 : enquête sur des empreintes
+
+Cette brique retrouve à qui appartient une **trace d'empreinte** en la comparant à des empreintes connues, puis utilise la **clé de Vigenère** associée à son propriétaire pour déchiffrer un message.
+
+| Module                               | Rôle                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| `cryptobox/forensics/fingerprint.py` | score de ressemblance entre images (OpenCV), classement, lecture du code |
+
+Elle s'appuie sur le module Vigenère de la brique 2 et sur OpenCV :
+
+```bash
+pip install opencv-python
+```
+
+### Préparer les images
+
+- Un dossier contient **une empreinte par fichier**. Le nom du fichier est la **clé de Vigenère** de son propriétaire : `NANA.png`, `BAMBOU.png`. Il peut aussi commencer par le nom d'une équipe : `Team07_NANA.png` (la clé suit le dernier `_`).
+- La clé ne contient que des lettres. Extensions acceptées : `.png`, `.jpg`, `.jpeg`, `.bmp`, `.tif`, `.tiff`, `.webp`.
+- Les images sont lues en **niveaux de gris**. La trace est utilisée telle quelle : l'outil la tourne lui-même et en prend le centre.
+- Une empreinte trop petite par rapport à la trace, un fichier illisible ou un nom invalide donnent une erreur claire.
+
+### Principe du score
+
+1. Les deux images sont réduites de moitié.
+2. Pour chaque angle de −60° à +60°, par pas de 3°, la trace est tournée et on en garde le **centre** (la moitié de sa largeur et de sa hauteur).
+3. Ce centre est comparé à toutes les positions de l'empreinte (`cv2.matchTemplate`, mesure `TM_CCOEFF_NORMED` : une corrélation entre −1 et 1).
+4. Le **score** est le meilleur résultat sur tous les angles.
+
+Règle de décision : le coupable est l'empreinte au meilleur score, si ce score est **strictement supérieur à 0,60**. Sinon, aucune empreinte ne correspond et la réponse est `INCONNU`. Une empreinte très ressemblante mais avec un score plus bas (un « faux jumeau ») ne passe pas devant le vrai propriétaire : on garde toujours le meilleur score.
+
+### Comparer la trace aux empreintes
+
+```bash
+python cli.py forensics match trace.png empreintes
+```
+
+```
+=== CryptoBox | Enquête : comparaison de la trace ===
+Trace    : trace.png
+Suspects : 3 empreintes dans empreintes
+Seuil    : 0.60
+
+  # |  score | clé
+------------------------
+  1 |  0.940 | NANA    <-- au-dessus du seuil
+  2 |  0.310 | ZEBRE
+  3 |  0.170 | BAMBOU
+------------------------
+Verdict : coupable = clé NANA (score 0.940, écart avec le suivant : 0.630).
+```
+
+L'option `--threshold` change le seuil (0.60 par défaut). Si plusieurs scores dépassent le seuil, la commande le signale.
+
+### Déchiffrer le message du coupable
+
+```bash
+python cli.py forensics solve trace.png empreintes "@message.txt"
+```
+
+La commande fait la même comparaison que `match`, puis déchiffre le message avec la clé du meilleur score :
+
+```
+Clé de Vigenère : NANA
+
+Message déchiffré :
+RAPPORT : LA CLE USB A ETE TROUVEE,
+SOUS UN BUREAU. LE CODE EST
+PORTE42.
+
+```
+
+- Le message se donne comme les autres textes : directement, avec `-` ou avec `@fichier`.
+- Les retours à la ligne et la ponctuation ne font pas avancer la clé, comme dans la brique 2.
+- Le code est ce qui suit « LE CODE EST » à la fin de la phrase déchiffrée. Si ces mots sont absents, la commande le signale (clé mal lue ou message mal recopié).
+- Si aucun score ne dépasse le seuil, il n'y a rien à déchiffrer :
+
+```
+Verdict : aucun score ne dépasse 0.60 : personne n'a ce doigt.
+
+Rien à déchiffrer.
+Réponse : INCONNU
+```
+
+---
+
 ## Tests
 
 Les tests utilisent `pytest` (`pip install pytest`). Ils vérifient les exemples des énoncés, ainsi que des cas limites :
@@ -513,7 +605,6 @@ Les tests utilisent `pytest` (`pip install pytest`). Ils vérifient les exemples
 - **Brique 1** : clés négatives ou supérieures à 26, mots-clés à lettres répétées, dernière ligne de grille incomplète, aller-retour sur des messages de 0 à 59 lettres, clés invalides.
 - **Brique 2** : exemples de l'énoncé, accents, clé qui n'avance que sur les lettres, clé plus longue que le texte, clés invalides, casseur sur des clés de 2 à 9 lettres, exploration des longueurs, texte trop court.
 - **Brique 3** : clés RSA de l'énoncé, chiffrement de `9`, `65` et `BSD`, `power_mod` comparée à `pow`, clés et nombres invalides, factorisation et casse d'une clé ; SHA-256 des exemples, fichier vide, fichier de plus de deux blocs, comparaison de fichiers, force brute.
-- **CLI** : toutes les commandes, la lecture de fichier avec `@`, et les messages d'erreur.
 
 ```bash
 python -m pytest -v
@@ -537,6 +628,9 @@ cryptobox/
 │   │   ├── transposition.py
 │   │   ├── vigenere.py
 │   │   └── vigenere_breaker.py
+│   ├── forensics/
+│   │   ├── __init__.py
+│   │   └── fingerprint.py
 │   └── hashing/
 │       ├── __init__.py
 │       └── sha256.py
@@ -549,8 +643,10 @@ cryptobox/
 │   ├── test_vigenere_breaker.py
 │   ├── test_rsa_toy.py
 │   ├── test_sha256.py
+│   ├── test_fingerprint.py
 │   ├── test_cli.py
-│   └── test_cli_brique3.py
+│   ├── test_cli_brique3.py
+│   └── test_cli_brique4.py
 ├── cli.py                # interface en ligne de commande
 └── README.md
 ```
